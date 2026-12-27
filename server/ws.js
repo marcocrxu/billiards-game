@@ -332,10 +332,11 @@ export class WebSocketServer extends EventEmitter {
     {
       path = '/ws',
       heartbeatMs = 25000,
-      maxConnections = 200,
-      maxConnectionsPerIp = 12,
+      maxConnections = 60,
+      maxConnectionsPerIp = 10,
       trustProxy = false,
       allowedOrigins = null,
+      authorizeRequest = null,
     } = {}
   ) {
     super();
@@ -344,6 +345,7 @@ export class WebSocketServer extends EventEmitter {
     this.maxConnectionsPerIp = maxConnectionsPerIp;
     this.trustProxy = trustProxy;
     this.allowedOrigins = allowedOrigins ? new Set(allowedOrigins) : null;
+    this.authorizeRequest = authorizeRequest;
 
     this.clients = new Map();
     this._ipCounts = new Map();
@@ -383,6 +385,12 @@ export class WebSocketServer extends EventEmitter {
 
     if (!isOriginAllowed(req, this.allowedOrigins)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    if (this.authorizeRequest && !this.authorizeRequest(req)) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
     }

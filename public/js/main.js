@@ -333,10 +333,13 @@ function updateUrlRoomParam(code) {
   window.history.replaceState({}, '', url.toString());
 }
 
-function getInviteUrl() {
+function getInviteUrl(inviteToken = null) {
   if (!appState.room) return window.location.href;
   const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
   url.searchParams.set('room', appState.room.code);
+  if (inviteToken) url.searchParams.set('invite', inviteToken);
   return url.toString();
 }
 
@@ -1287,10 +1290,23 @@ function bindUIEvents() {
   els.mForfeitBtn.addEventListener('click', () => { closeMoreMenu(); els.forfeitBtn.click(); });
   els.lobbyCloseBtn.addEventListener('click', () => els.lobbyModal.classList.add('hidden'));
 
-  // Room invite copy buttons
+  // Room invite copy buttons (automatically embeds 2-hour signed friend pass when ACCESS_KEY is active)
   const copyInviteLink = async () => {
-    const ok = await copyTextSafe(getInviteUrl());
-    showToast(ok ? '已复制好友邀请链接，发给好友即可直接开玩！' : `请复制链接：${getInviteUrl()}`, 'good', 2600);
+    if (!appState.room) return;
+    let inviteToken = null;
+    try {
+      const res = await fetch(`./api/invite?room=${encodeURIComponent(appState.room.code)}`);
+      if (res.ok) {
+        const data = await res.json();
+        inviteToken = data.inviteToken || null;
+      }
+    } catch {
+      // fall back to basic room link
+    }
+    const url = getInviteUrl(inviteToken);
+    const ok = await copyTextSafe(url);
+    const suffix = inviteToken ? '（好友免输口令，2小时有效）' : '';
+    showToast(ok ? `已复制好友邀请链接${suffix}！` : `请复制链接：${url}`, 'good', 2800);
   };
   const copyRoomCode = async () => {
     if (!appState.room) return;
