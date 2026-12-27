@@ -1,0 +1,39 @@
+[Unit]
+Description=Billiards Online Multiplayer Server (127.0.0.1:3800)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ecs-user
+Group=ecs-user
+WorkingDirectory=/home/ecs-user/billiards-game
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3800
+Environment=TRUST_PROXY=1
+Environment=ALLOWED_ORIGINS=https://121.41.49.23
+ExecStart=/home/ecs-user/.local/node/bin/node /home/ecs-user/billiards-game/server/index.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+KillSignal=SIGTERM
+
+# Process & filesystem sandboxing (app is 100% read-only at runtime)
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6
+MemoryMax=256M
+CPUQuota=80%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

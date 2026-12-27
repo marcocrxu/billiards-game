@@ -1,0 +1,14 @@
+{
+  "name": "billiards-online",
+  "version": "1.0.0",
+  "description": "Multiplayer web & desktop-installable 8-Ball & 9-Ball billiards game with authoritative physics",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="卓球在线" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0d3b26" />
+  <title>卓球在线 · 好友联机台球</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/style.css?v=8" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Scoreboard & Navigation HUD -->
+    <header class="top-hud">
+      <div class="player-card player-left" id="playerCard0">
+        <div class="player-avatar" id="avatar0">P1</div>
+        <div class="player-meta">
+          <div class="player-name-row">
+            <span class="player-name" id="name0">球手 1</span>
+            <span class="group-tag" id="groupTag0">未定</span>
+            <span class="score-badge" id="score0">0</span>
+          </div>
+          <div class="ball-rack-mini" id="ballsMini0"></div>
+        </div>
+        <div class="emote-bubble hidden" id="emoteBubble0"></div>
+      </div>
+
+      <div class="center-hud">
+        <div class="status-pill-row">
+          <span class="mode-badge" id="modeBadge">经典 8 球</span>
+          <button class="room-code-pill hidden" id="roomCodeBtn" title="点击复制好友邀请链接">
+            <span class="dot-live"></span>
+            房间 <strong id="roomCodeText">------</strong>
+            <span class="copy-hint">复制邀请</span>
+          </button>
+          <span class="ping-pill hidden" id="pingBadge">-- ms</span>
+        </div>
+        <div class="turn-banner" id="turnBanner">欢迎来到卓球在线</div>
+      </div>
+
+      <div class="player-card player-right" id="playerCard1">
+        <div class="emote-bubble hidden" id="emoteBubble1"></div>
+        <div class="player-meta align-right">
+          <div class="player-name-row">
+            <span class="score-badge" id="score1">0</span>
+            <span class="group-tag" id="groupTag1">未定</span>
+            <span class="player-name" id="name1">等待对手...</span>
+          </div>
+          <div class="ball-rack-mini justify-end" id="ballsMini1"></div>
+        </div>
+        <div class="player-avatar" id="avatar1">P2</div>
+      </div>
+
+      <div class="toolbar-actions">
+        <button class="icon-btn desktop-tool hidden" id="installAppBtn" title="安装为桌面应用">⬇ 桌面版</button>
+        <button class="icon-btn desktop-tool" id="fullscreenBtn" title="全屏游玩">⛶ 全屏</button>
+        <button class="icon-btn desktop-tool" id="themeBtn" title="切换球桌台呢颜色">🎨 台呢</button>
+        <button class="icon-btn desktop-tool" id="guideBtn" title="开关瞄准辅助线">🎯 辅助</button>
+        <button class="icon-btn desktop-tool" id="muteBtn" title="开关音效">🔊</button>
+        <button class="icon-btn hidden" id="chatToggleBtn" title="打开房间聊天">
+          💬 <span class="unread-dot hidden" id="chatUnreadDot"></span>
+        </button>
+        <button class="icon-btn desktop-tool" id="menuBtn" title="打开主菜单 / 切换模式">☰ 菜单</button>
+        <button class="icon-btn mobile-more-btn" id="mobileMoreBtn" title="更多功能与设置">⋯</button>
+      </div>
+
+      <!-- Mobile Folded Tools Dropdown -->
+      <div class="mobile-more-menu hidden" id="mobileMoreMenu">
+        <button class="more-item hidden" id="mInstallBtn">⬇ 安装桌面版</button>
+        <button class="more-item" id="mFullscreenBtn">⛶ 全屏游玩</button>
+        <button class="more-item" id="mThemeBtn">🎨 切换台呢颜色</button>
+        <button class="more-item" id="mGuideBtn">🎯 瞄准辅助线：开</button>
+        <button class="more-item" id="mMuteBtn">🔊 音效：开</button>
+        <button class="more-item" id="mLockBtn">🔓 锁定瞄准</button>
+        <button class="more-item hidden" id="mRepositionBtn">✋ 重摆白球</button>
+        <button class="more-item hidden" id="mPracticeResetBtn">🔄 重新摆球</button>
+        <button class="more-item hidden" id="mPracticeBihBtn">✋ 自由摆球</button>
+        <button class="more-item more-item-danger hidden" id="mForfeitBtn">🏳 认输</button>
+        <button class="more-item" id="mMenuBtn">☰ 主菜单 / 切换模式</button>
+      </div>
+    </header>
+
+    <!-- Main Billiards Table Stage -->
+    <main class="table-stage">
+      <!-- Left-side Vertical Pull-to-Shoot Cue Rail -->
+      <aside class="shoot-rail" id="shootRail" aria-label="击球力度拉杆">
+        <div class="shoot-rail-head">
+          <span class="shoot-rail-label">击球</span>
+          <strong class="shoot-rail-pct" id="powerPct">0%</strong>
+        </div>
+        <div class="power-track-v" id="powerTrack" title="按住向下拉杆蓄力，滑回顶部取消，松手击球">
+          <div class="power-ticks">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="power-fill-v" id="powerFill"></div>
+          <div class="power-cue-handle" id="powerCueHandle">
+            <div class="cue-tip-mini"></div>
+            <div class="cue-ferrule-mini"></div>
+            <div class="cue-shaft-mini"></div>
+            <div class="cue-butt-mini"></div>
+          </div>
+          <div class="power-knob-v" id="powerKnob">下拉出杆</div>
+        </div>
+        <button class="power-boost-btn" id="powerBoostBtn" title="点击切换击球力度上限（标准 1.0x / 强力 1.2x / 超强 1.4x）">标准</button>
+      </aside>
+
+      <div class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="tableCanvas"></canvas>
+        <!-- Floating Toast Banner -->
+        <div class="toast-banner hidden" id="toastBanner"></div>
+        <!-- Waiting Opponent Overlay Card (non-blocking) -->
+        <div class="waiting-card hidden" id="waitingCard">
+          <div class="waiting-title">等待好友加入房间</div>
+          <div class="waiting-code" id="waitingCode">------</div>
+          <div class="waiting-sub">将下方链接发给好友，对方在浏览器打开即可远程开局</div>
+          <div class="waiting-actions">
+            <button class="btn btn-primary" id="waitingCopyLinkBtn">🔗 复制邀请链接</button>
+            <button class="btn btn-secondary" id="waitingCopyCodeBtn">📋 复制房间号</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right-side Precision Aiming Scroll Wheel Rail -->
+      <aside class="aim-wheel-rail" id="aimWheelRail" aria-label="精准瞄准辅助滚轮">
+        <div class="landscape-spin-slot" id="landscapeSpinSlot"></div>
+        <button class="nudge-btn nudge-btn-sm" id="nudgeLeftBtn" title="逆时针微调">▲</button>
+        <div class="aim-wheel-track" id="aimWheelTrack" title="上下滑动滚轮进行精准瞄准微调">
+          <div class="aim-wheel-drum" id="aimWheelDrum"></div>
+          <div class="aim-wheel-center-mark"></div>
+        </div>
+        <button class="nudge-btn nudge-btn-sm" id="nudgeRightBtn" title="顺时针微调">▼</button>
+        <button class="wheel-sens-btn" id="wheelSensBtn" title="切换微调灵敏度（标准 / 超细）">微调</button>
+      </aside>
+
+      <!-- Collapsible Online Chat Drawer -->
+      <aside class="chat-drawer hidden" id="chatDrawer">
+        <div class="chat-header">
+          <span>房间聊天 &amp; 观战 (<span id="spectatorCount">0</span>)</span>
+          <button class="close-x" id="chatCloseBtn">×</button>
+        </div>
+        <div class="chat-messages" id="chatMessages"></div>
+        <div class="emote-bar" id="emoteBar">
+          <button class="emote-btn" data-emote="baibai" title="拜三拜（上香保佑进袋）">
+            <img src="./emotes/baibai.svg" alt="拜三拜" class="emote-icon" />
+          </button>
+          <button class="emote-btn" data-emote="nice" title="好球">👏</button>
+          <button class="emote-btn" data-emote="fire" title="漂亮">🔥</button>
+          <button class="emote-btn" data-emote="target" title="稳了">🎯</button>
+          <button class="emote-btn" data-emote="think" title="思考中">🤔</button>
+          <button class="emote-btn" data-emote="oops" title="手滑了">😅</button>
+          <button class="emote-btn" data-emote="gg" title="GG">👍</button>
+        </div>
+        <form class="chat-form" id="chatForm">
+          <input type="text" id="chatInput" maxlength="200" placeholder="发送消息给好友..." autocomplete="off" />
+          <button type="submit" class="btn btn-primary btn-sm">发送</button>
+        </form>
+      </aside>
+    </main>
+
+    <!-- Bottom Precision Cue Control Dock -->
+    <footer class="control-dock" id="controlDock">
+      <!-- Spin / English Cue Ball Picker -->
+      <div class="dock-section spin-section" id="spinSection">
+        <div class="spin-pad-wrap" id="spinPad" title="拖动或点击设置高杆/低杆/左右塞">
+          <div class="spin-cross-h"></div>
+          <div class="spin-cross-v"></div>
+          <div class="spin-safe-ring"></div>
+          <div class="spin-dot" id="spinDot"></div>
+        </div>
+        <div class="spin-meta">
+          <div class="spin-title">击球点 (加塞)</div>
+          <div class="spin-readout" id="spinReadout">中心定杆</div>
+          <button class="btn-link" id="spinResetBtn">居中重置</button>
+        </div>
+      </div>
+
+      <!-- Precision Aim Hint -->
+      <div class="dock-section tip-section">
+        <span class="controls-tip">桌面点击/拖动瞄准 · 右侧滚轮精准微调 · 仅左侧下拉出杆击球</span>
+      </div>
+
+      <!-- Quick Contextual Action Buttons -->
+      <div class="dock-section actions-section">
+        <button class="btn btn-secondary btn-sm" id="aimLockBtn">🔓 锁定瞄准</button>
+        <button class="btn btn-secondary btn-sm hidden" id="repositionBtn">✋ 重摆白球</button>
+        <button class="btn btn-secondary btn-sm hidden" id="practiceResetBtn">🔄 重新摆球</button>
+        <button class="btn btn-secondary btn-sm hidden" id="practiceBihBtn">✋ 自由摆球</button>
+        <button class="btn btn-danger btn-sm hidden" id="forfeitBtn">🏳 认输</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Lobby / Main Menu Modal -->
+  <div class="modal-backdrop" id="lobbyModal">
+    <div class="modal-card lobby-card">
+      <div class="lobby-header">
+        <div class="brand-row">
+          <img src="./icon.svg" alt="8-ball" class="brand-icon" />
+          <div>
+            <h1>卓球在线</h1>
+            <p class="subtitle">高拟真 3D 滚球物理 · 好友远程联机台球桌面</p>
+          </div>
+        </div>
+        <button class="close-x hidden" id="lobbyCloseBtn" title="返回球桌">×</button>
+      </div>
+
+      <!-- Invite Direct Join Banner (shown automatically when opened via ?room=XXXXXX) -->
+      <div class="invite-banner hidden" id="inviteBanner">
+        <div>
+          <div class="invite-title">收到好友对战邀请</div>
+          <div class="invite-sub">房间号：<strong id="inviteRoomCode">------</strong></div>
+        </div>
+        <button class="btn btn-primary" id="inviteJoinNowBtn">立即加入房间</button>
+      </div>
+
+      <!-- Nickname & Ruleset Bar -->
+      <div class="lobby-top-bar">
+        <label class="field-inline">
+          <span>我的昵称</span>
+          <input type="text" id="nicknameInput" maxlength="18" placeholder="输入你的球手昵称" />
+        </label>
+        <div class="segmented" id="modeSelector">
+          <button type="button" class="seg-btn active" data-mode="8ball">🎱 经典 8 球</button>
+          <button type="button" class="seg-btn" data-mode="9ball">🟡 美式 9 球</button>
+        </div>
+      </div>
+
+      <!-- Mode Columns -->
+      <div class="lobby-grid">
+        <!-- Online Multiplayer Card -->
+        <section class="lobby-panel panel-highlight">
+          <div class="panel-title">🌐 好友远程联机</div>
+          <p class="panel-desc">创建房间生成专属邀请链接，好友在电脑或手机浏览器打开即可同步开打。</p>
+
+          <div class="online-status-row">
+            <span class="conn-dot" id="wsConnDot"></span>
+            <span id="wsConnText">正在连接联机服务器...</span>
+          </div>
+
+          <div class="create-room-row">
+            <button class="btn btn-primary btn-block" id="createRoomBtn">✨ 创建好友房间</button>
+            <label class="checkbox-inline" title="默认仅凭邀请链接/房间号加入；勾选后才会在公开大厅显示">
+              <input type="checkbox" id="publicRoomCheck" />
+              <span>在大厅公开显示（默认私密好友房）</span>
+            </label>
+          </div>
+
+          <div class="join-code-row">
+            <input type="text" id="joinCodeInput" maxlength="6" placeholder="输入6位房间号" />
+            <button class="btn btn-secondary" id="joinRoomBtn">加入房间</button>
+          </div>
+
+          <div class="public-rooms-box">
+            <div class="public-rooms-head">
+              <span>公开房间大厅</span>
+              <button class="btn-link" id="refreshRoomsBtn">刷新</button>
+            </div>
+            <div class="public-rooms-list" id="publicRoomsList">
+              <div class="empty-hint">暂无公开房间，快创建一个邀请好友吧</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Single-player & Local Play Card -->
+        <section class="lobby-panel">
+          <div class="panel-title">🤖 人机 &amp; 本地对战</div>
+          <p class="panel-desc">随时练习走位、高杆低杆与加塞，或与智能 AI / 同屏好友切磋。</p>
+
+          <div class="ai-box">
+            <div class="field-label">AI 难度</div>
+            <div class="segmented segmented-sm" id="aiDiffSelector">
+              <button type="button" class="seg-btn" data-diff="easy">休闲</button>
+              <button type="button" class="seg-btn active" data-diff="medium">标准</button>
+              <button type="button" class="seg-btn" data-diff="hard">大师</button>
+            </div>
+            <button class="btn btn-accent btn-block" id="startAiBtn">🤖 开始人机对战</button>
+          </div>
+
+          <div class="local-btns">
+            <button class="btn btn-secondary btn-block" id="startLocalBtn">👥 本地双人同屏</button>
+            <button class="btn btn-secondary btn-block" id="startPracticeBtn">🎯 自由练习模式</button>
+          </div>
+
+          <div class="rules-mini">
+            <strong>操作提示：</strong> 在桌面上<strong>点击或滑动</strong>控制瞄准方向（松手自动保持角度不跑偏），用<strong>右侧辅助滚轮</strong>精准微调，最后按住<strong>左侧拉杆向下拉</strong>蓄力松手出杆！
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match End / Victory Modal -->
+  <div class="modal-backdrop hidden" id="resultModal">
+    <div class="modal-card result-card">
+      <div class="result-trophy" id="resultTrophy">🏆</div>
+      <h2 id="resultTitle">比赛结束</h2>
+      <p class="result-reason" id="resultReason"></p>
+      <div class="result-score-line" id="resultScoreLine"></div>
+      <div class="result-actions">
+        <button class="btn btn-primary" id="rematchBtn">🔄 再来一局</button>
+        <button class="btn btn-secondary" id="resultMenuBtn">返回大厅</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Safari Fullscreen Guide Modal -->
+  <div class="modal-backdrop hidden" id="iosFsModal">
+    <div class="modal-card ios-fs-card">
+      <div class="lobby-header">
+        <div>
+          <h2 class="ios-fs-title">📱 iPhone Safari 全屏方式</h2>
+          <p class="subtitle">由于苹果限制网页按钮直接全屏，推荐用以下任一方式：</p>
+        </div>
+        <button class="close-x" id="iosFsCloseBtn" title="关闭">×</button>
+      </div>
+      <div class="ios-fs-steps">
+        <div class="ios-step">
+          <div class="ios-step-badge">推荐 · 真正 100% 全屏</div>
+          <p>1. 点击 Safari 底部中间的 <strong>分享图标（□↑）</strong></p>
+          <p>2. 向下滑动点击 <strong>「添加到主屏幕」</strong> → 点击 <strong>「添加」</strong></p>
+          <p>3. 从桌面点击 <strong>「卓球在线」</strong> 图标打开，即可完全隐藏地址栏与工具栏！</p>
+        </div>
+        <div class="ios-step">
+          <div class="ios-step-badge ios-step-badge-alt">临时收起地址栏</div>
+          <p>点击地址栏左侧的 <strong>「大小 / AA」</strong>（或页面菜单图标）→ 选择 <strong>「隐藏工具栏」</strong>。</p>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" id="iosFsOkBtn">知道了</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=8"></script>
+</body>
+</html>

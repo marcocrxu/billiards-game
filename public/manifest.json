@@ -1,0 +1,25 @@
+{
+  "name": "卓球在线 · 好友联机台球桌面游戏",
+  "short_name": "卓球在线",
+  "description": "高拟真物理与3D滚球渲染的网页/桌面台球游戏，支持好友远程联机、人机对战、8球与9球模式",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1116",
+  "theme_color": "#0d3b26",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

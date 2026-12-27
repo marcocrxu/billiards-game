@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="faceGrad" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#ffeb8a"/>
+      <stop offset="55%" stop-color="#fbc234"/>
+      <stop offset="100%" stop-color="#df9316"/>
+    </radialGradient>
+    <radialGradient id="emberGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff3a0"/>
+      <stop offset="45%" stop-color="#ff5722"/>
+      <stop offset="100%" stop-color="#ff3d00" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Round cute face -->
+  <circle cx="32" cy="29" r="21.5" fill="url(#faceGrad)" stroke="#b36c0c" stroke-width="1.8"/>
+
+  <!-- Soft rosy cheeks -->
+  <ellipse cx="18.5" cy="31.5" rx="3.8" ry="2.3" fill="#ff7676" opacity="0.48"/>
+  <ellipse cx="45.5" cy="31.5" rx="3.8" ry="2.3" fill="#ff7676" opacity="0.48"/>
+
+  <!-- Reverent closed happy eyes -->
+  <path d="M18.5 25.5 Q22.5 21.2 26.5 25.5" fill="none" stroke="#5a3110" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M37.5 25.5 Q41.5 21.2 45.5 25.5" fill="none" stroke="#5a3110" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- Gentle smile -->
+  <path d="M27.5 32.5 Q32 36 36.5 32.5" fill="none" stroke="#5a3110" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Subtle wisps of incense smoke rising from the 3 tips -->
+  <path d="M23 31 C20.5 26, 25.5 22, 22.5 16.5" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" opacity="0.72"/>
+  <path d="M32 28 C29.5 22.5, 34.5 18, 31.5 12" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" opacity="0.82"/>
+  <path d="M41 31 C38.5 26, 43.5 22, 40.5 16.5" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" opacity="0.72"/>
+
+  <!-- Three incense sticks in front of the face -->
+  <!-- Dark shadow outline behind sticks for contrast against golden face -->
+  <g stroke="#2a1608" stroke-width="4.4" stroke-linecap="round" opacity="0.45">
+    <line x1="23" y1="34" x2="23" y2="60"/>
+    <line x1="32" y1="31" x2="32" y2="60"/>
+    <line x1="41" y1="34" x2="41" y2="60"/>
+  </g>
+
+  <!-- Bamboo lower stems -->
+  <g stroke="#d9a05b" stroke-width="2.6" stroke-linecap="round">
+    <line x1="23" y1="51" x2="23" y2="60.5"/>
+    <line x1="32" y1="50" x2="32" y2="60.5"/>
+    <line x1="41" y1="51" x2="41" y2="60.5"/>
+  </g>
+
+  <!-- Incense body (sandalwood brown-red) -->
+  <g stroke="#8a3d1c" stroke-width="3.0" stroke-linecap="round">
+    <line x1="23" y1="34.5" x2="23" y2="51.5"/>
+    <line x1="32" y1="31.5" x2="32" y2="50.5"/>
+    <line x1="41" y1="34.5" x2="41" y2="51.5"/>
+  </g>
+
+  <!-- Ash band just under glowing tip -->
+  <g stroke="#d6cfc7" stroke-width="2.8" stroke-linecap="round">
+    <line x1="23" y1="34" x2="23" y2="36"/>
+    <line x1="32" y1="31" x2="32" y2="33"/>
+    <line x1="41" y1="34" x2="41" y2="36"/>
+  </g>
+
+  <!-- Glowing ember tips -->
+  <circle cx="23" cy="33.5" r="4.2" fill="url(#emberGlow)"/>
+  <circle cx="32" cy="30.5" r="4.6" fill="url(#emberGlow)"/>
+  <circle cx="41" cy="33.5" r="4.2" fill="url(#emberGlow)"/>
+  <circle cx="23" cy="33.5" r="1.8" fill="#ff5722"/>
+  <circle cx="32" cy="30.5" r="2.0" fill="#ff5722"/>
+  <circle cx="41" cy="33.5" r="1.8" fill="#ff5722"/>
+  <circle cx="23" cy="33.2" r="0.8" fill="#fff59d"/>
+  <circle cx="32" cy="30.2" r="0.9" fill="#fff59d"/>
+  <circle cx="41" cy="33.2" r="0.8" fill="#fff59d"/>
+</svg>
