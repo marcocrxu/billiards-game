@@ -52,7 +52,7 @@ function sendJson(res, statusCode, data, method = 'GET') {
   res.end(method === 'HEAD' ? undefined : body);
 }
 
-async function serveStaticFile(reqPath, res, method = 'GET') {
+async function serveStaticFile(reqPath, res, method = 'GET', onTraversal = null) {
   let baseDir = PUBLIC_DIR;
   let relPath = reqPath;
 
@@ -74,6 +74,7 @@ async function serveStaticFile(reqPath, res, method = 'GET') {
 
   const fullPath = path.resolve(baseDir, decoded);
   if (!fullPath.startsWith(baseDir + path.sep) && fullPath !== baseDir) {
+    onTraversal?.();
     res.writeHead(403, SECURITY_HEADERS);
     res.end('Forbidden');
     return;
@@ -152,15 +153,20 @@ export function createBilliardsServer({
   maxConnectionsPerIp,
   maxJoinPerMin,
   maxFailPerWindow,
+  banDurationsSec,
+  allowLoopbackBan = false,
 } = {}) {
   const auth = new AuthGuard({
     accessKey,
     cookiePath,
+    allowLoopbackBan,
     ...(maxFailPerWindow !== undefined ? { maxFailPerWindow } : {}),
+    ...(banDurationsSec !== undefined ? { banDurationsSec } : {}),
   });
 
   const roomManager = new RoomManager({
     maxRooms,
+    onAbuse: (ip, reason, weight) => auth.recordFailure(ip, reason, weight),
     ...(reconnectGraceMs !== undefined ? { reconnectGraceMs } : {}),
     ...(maxJoinPerMin !== undefined ? { maxJoinPerMin } : {}),
   });
@@ -178,6 +184,20 @@ export function createBilliardsServer({
     const clientIp = extractClientIp(req, trustProxy);
     const isHttps = isRequestHttps(req, trustProxy);
     const redirectBase = cookiePath.endsWith('/') ? cookiePath : `${cookiePath}/`;
+
+    // Drop banned IPs immediately with minimal CPU
+    const banInfo = auth.getBanInfo(clientIp);
+    if (banInfo) {
+      res.writeHead(403, {
+        ...SECURITY_HEADERS,
+        Connection: 'close',
+        'Retry-After': String(banInfo.remainSec),
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end('Forbidden: IP temporarily banned');
+      return;
+    }
 
     // Always-open minimal liveness endpoint (no internal stats leaked)
     if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/api/health') {
@@ -239,7 +259,18 @@ export function createBilliardsServer({
         return;
       }
 
-      auth.recordFailure(clientIp);
+      const ban = auth.recordFailure(clientIp, 'bad_passcode', 1);
+      if (ban) {
+        res.writeHead(403, {
+          ...SECURITY_HEADERS,
+          Connection: 'close',
+          'Retry-After': String(ban.durationSec),
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(renderLoginGateHtml({ error: '多次口令错误，当前 IP 已被封禁' }));
+        return;
+      }
       res.writeHead(401, {
         ...SECURITY_HEADERS,
         'Content-Type': 'text/html; charset=utf-8',
@@ -284,7 +315,18 @@ export function createBilliardsServer({
             res.end();
             return;
           }
-          auth.recordFailure(clientIp);
+          const ban = auth.recordFailure(clientIp, 'bad_invite', 1);
+          if (ban) {
+            res.writeHead(403, {
+              ...SECURITY_HEADERS,
+              Connection: 'close',
+              'Retry-After': String(ban.durationSec),
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'no-store',
+            });
+            res.end(renderLoginGateHtml({ error: '异常重试过多，当前 IP 已被封禁' }));
+            return;
+          }
           res.writeHead(401, {
             ...SECURITY_HEADERS,
             'Content-Type': 'text/html; charset=utf-8',
@@ -337,7 +379,9 @@ export function createBilliardsServer({
       return;
     }
 
-    await serveStaticFile(pathname, res, req.method);
+    await serveStaticFile(pathname, res, req.method, () => {
+      auth.recordFailure(clientIp, 'path_traversal', 3);
+    });
   });
 
   // Harden HTTP server against Slowloris & connection exhaustion
@@ -351,6 +395,8 @@ export function createBilliardsServer({
     trustProxy,
     allowedOrigins,
     maxConnections,
+    isIpBanned: (ip) => auth.isBanned(ip),
+    onSecurityViolation: (ip, reason, weight) => auth.recordFailure(ip, reason, weight),
     authorizeRequest: (req) => auth.verifySessionRequest(req).ok,
     ...(maxConnectionsPerIp !== undefined ? { maxConnectionsPerIp } : {}),
   });

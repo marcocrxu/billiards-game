@@ -62,6 +62,7 @@ export class RoomManager {
     maxRooms = MAX_ROOMS,
     maxCreatePerMin = 8,
     maxJoinPerMin = 20,
+    onAbuse = null,
   } = {}) {
     this.rooms = new Map();       // code -> room
     this.clientRoom = new Map();  // clientId -> { code, seat, name }
@@ -70,6 +71,7 @@ export class RoomManager {
     this.maxRooms = maxRooms;
     this.maxCreatePerMin = maxCreatePerMin;
     this.maxJoinPerMin = maxJoinPerMin;
+    this.onAbuse = onAbuse;
 
     this._ipActionHits = new Map(); // `${ip}:${action}` -> number[] timestamps
     this._clientCooldowns = new Map(); // clientId -> { chatAt, emoteAt }
@@ -265,6 +267,7 @@ export class RoomManager {
 
   createRoom(ws, msg) {
     if (!this._consumeIpQuota(ws.clientIp, 'create', this.maxCreatePerMin)) {
+      this.onAbuse?.(ws.clientIp, 'create_room_flood', 2);
       ws.send({ type: 'error', code: 'RATE_LIMITED', message: '创建房间过于频繁，请稍后再试' });
       return;
     }
@@ -324,6 +327,7 @@ export class RoomManager {
 
   joinRoom(ws, msg) {
     if (!this._consumeIpQuota(ws.clientIp, 'join', this.maxJoinPerMin)) {
+      this.onAbuse?.(ws.clientIp, 'join_room_bruteforce', 2);
       ws.send({ type: 'error', code: 'RATE_LIMITED', message: '加入尝试过于频繁，请稍后再试' });
       return;
     }

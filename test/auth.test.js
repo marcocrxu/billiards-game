@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 
 import { createBilliardsServer } from '../server/index.js';
+import { AuthGuard } from '../server/auth.js';
 
 function rawUpgrade(port, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -42,6 +43,8 @@ test('Access key gate blocks unauthenticated HTTP/WS, supports login cookie, sig
     accessKey: 'TestPass-9876',
     cookiePath: '/',
     maxFailPerWindow: 3,
+    banDurationsSec: [60, 120, 300],
+    allowLoopbackBan: true,
   });
   const { port } = await srv.start();
   const base = `http://127.0.0.1:${port}`;
@@ -128,25 +131,80 @@ test('Access key gate blocks unauthenticated HTTP/WS, supports login cookie, sig
     });
     assert.equal(forgedRes.status, 401);
 
-    // 6. Brute-force lockout after maxFailPerWindow (3) failed guesses
-    // (forgedRes above already counted as failure #1 after clearFailures on goodLogin)
-    for (let i = 0; i < 2; i++) {
-      const f = await fetch(`${base}/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'key=nope',
-        redirect: 'manual',
-      });
-      assert.equal(f.status, 401);
-    }
-    const locked = await fetch(`${base}/auth/login`, {
+    // 6. Auto-ban triggers after maxFailPerWindow (3) failed retries
+    // (forgedRes above already counted as strike #1 after clearFailures on goodLogin)
+    const f2 = await fetch(`${base}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'key=TestPass-9876', // Even correct key is locked out!
+      body: 'key=nope',
       redirect: 'manual',
     });
-    assert.equal(locked.status, 429);
+    assert.equal(f2.status, 401);
+
+    // 3rd strike triggers immediate IP ban (403 + Retry-After)
+    const f3 = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'key=nope',
+      redirect: 'manual',
+    });
+    assert.equal(f3.status, 403);
+    assert.ok(Number(f3.headers.get('retry-after')) >= 55);
+
+    // Once banned, even valid login, landing page, and WS upgrade are immediately dropped (403)
+    const bannedLogin = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'key=TestPass-9876',
+      redirect: 'manual',
+    });
+    assert.equal(bannedLogin.status, 403);
+
+    const bannedHome = await fetch(`${base}/`);
+    assert.equal(bannedHome.status, 403);
+
+    const bannedWs = await rawUpgrade(port, {
+      Origin: `http://127.0.0.1:${port}`,
+      Cookie: ownerCookie,
+    });
+    assert.match(bannedWs, /403 Forbidden/);
   } finally {
     await srv.stop();
+  }
+});
+
+test('AuthGuard escalates IP ban durations (15m -> 2h -> 24h) and protects loopback by default', () => {
+  const bans = [];
+  const guard = new AuthGuard({
+    accessKey: 'k',
+    maxFailPerWindow: 2,
+    onBan: (ev) => bans.push(ev),
+  });
+  try {
+    // Loopback is never banned when allowLoopbackBan=false
+    for (let i = 0; i < 10; i++) {
+      assert.equal(guard.recordFailure('127.0.0.1', 'test'), null);
+    }
+    assert.equal(guard.isBanned('127.0.0.1'), false);
+
+    // External IP escalates 900s -> 7200s -> 86400s across offenses
+    const ip = '203.0.113.42';
+    assert.equal(guard.recordFailure(ip, 'bad_passcode'), null);
+    const b1 = guard.recordFailure(ip, 'bad_passcode');
+    assert.equal(b1.durationSec, 900);
+    assert.equal(b1.offenses, 1);
+    assert.equal(guard.isBanned(ip), true);
+
+    assert.equal(guard.recordFailure(ip, 'bad_passcode'), null);
+    const b2 = guard.recordFailure(ip, 'bad_passcode');
+    assert.equal(b2.durationSec, 7200);
+    assert.equal(b2.offenses, 2);
+
+    assert.equal(guard.recordFailure(ip, 'bad_passcode'), null);
+    const b3 = guard.recordFailure(ip, 'bad_passcode');
+    assert.equal(b3.durationSec, 86400);
+    assert.equal(b3.offenses, 3);
+  } finally {
+    guard.dispose();
   }
 });

@@ -16,6 +16,19 @@ const COOKIE_NAME = 'billiards_auth';
 const OWNER_TTL_SEC = 30 * 24 * 3600; // 30 days
 const GUEST_TTL_SEC = 24 * 3600;      // 24 hours
 const INVITE_TTL_SEC = 2 * 3600;      // 2 hours
+const MAX_TRACKED_IPS = 10_000;
+const ESCALATING_BAN_SECS = [15 * 60, 2 * 3600, 24 * 3600]; // 15m -> 2h -> 24h
+
+function isLoopbackAddr(ip) {
+  return !ip || ip === 'unknown' || ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+export function normalizeIp(ip) {
+  if (!ip || typeof ip !== 'string') return 'unknown';
+  const trimmed = ip.trim();
+  if (trimmed.startsWith('::ffff:')) return trimmed.slice(7);
+  return trimmed;
+}
 
 function sha256(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest();
@@ -50,14 +63,20 @@ export class AuthGuard {
   constructor({
     accessKey = '',
     cookiePath = '/',
-    maxFailPerWindow = 6,
+    maxFailPerWindow = 5,
     failWindowMs = 10 * 60_000,
+    banDurationsSec = ESCALATING_BAN_SECS,
+    allowLoopbackBan = false,
+    onBan = null,
   } = {}) {
     this.accessKey = String(accessKey || '').trim();
     this.enabled = this.accessKey.length > 0;
     this.cookiePath = cookiePath || '/';
     this.maxFailPerWindow = maxFailPerWindow;
     this.failWindowMs = failWindowMs;
+    this.banDurationsSec = banDurationsSec;
+    this.allowLoopbackBan = allowLoopbackBan;
+    this.onBan = onBan;
 
     // Derive signing secret from ACCESS_KEY so rotating ACCESS_KEY invalidates all tokens
     this._keyDigest = this.enabled ? sha256(this.accessKey) : null;
@@ -66,6 +85,7 @@ export class AuthGuard {
       : null;
 
     this._failMap = new Map(); // ip -> number[] timestamps
+    this._banMap = new Map();  // ip -> { untilMs, offenses, reason }
     this._pruneTimer = setInterval(() => this._pruneFailures(), 5 * 60_000);
     this._pruneTimer.unref?.();
   }
@@ -73,35 +93,92 @@ export class AuthGuard {
   dispose() {
     clearInterval(this._pruneTimer);
     this._failMap.clear();
+    this._banMap.clear();
   }
 
   _pruneFailures() {
-    const cutoff = Date.now() - this.failWindowMs;
+    const now = Date.now();
+    const cutoff = now - this.failWindowMs;
     for (const [ip, arr] of this._failMap.entries()) {
       const kept = arr.filter((t) => t > cutoff);
       if (kept.length === 0) this._failMap.delete(ip);
       else this._failMap.set(ip, kept);
     }
+    // Keep offense count for 48h after ban expiry for escalation, then evict
+    const staleCutoff = now - 48 * 3600_000;
+    for (const [ip, rec] of this._banMap.entries()) {
+      if (rec.untilMs < staleCutoff) this._banMap.delete(ip);
+    }
   }
 
-  isLockedOut(ip) {
-    const cutoff = Date.now() - this.failWindowMs;
-    const arr = (this._failMap.get(ip) || []).filter((t) => t > cutoff);
-    if (arr.length === 0) this._failMap.delete(ip);
-    else this._failMap.set(ip, arr);
-    return arr.length >= this.maxFailPerWindow;
+  _enforceMapCap(map) {
+    if (map.size < MAX_TRACKED_IPS) return;
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) map.delete(oldestKey);
   }
 
-  recordFailure(ip) {
+  getBanInfo(rawIp) {
+    const ip = normalizeIp(rawIp);
+    const rec = this._banMap.get(ip);
+    if (!rec) return null;
+    const remainMs = rec.untilMs - Date.now();
+    if (remainMs <= 0) return null;
+    return {
+      ip,
+      remainSec: Math.ceil(remainMs / 1000),
+      offenses: rec.offenses,
+      reason: rec.reason,
+    };
+  }
+
+  isBanned(rawIp) {
+    return this.getBanInfo(rawIp) !== null;
+  }
+
+  isLockedOut(rawIp) {
+    return this.isBanned(rawIp);
+  }
+
+  /**
+   * Record abuse strike(s) against an IP; auto-bans with escalating TTL once threshold reached.
+   * Returns ban metadata if a ban was triggered on this call, else null.
+   */
+  recordFailure(rawIp, reason = 'auth_fail', weight = 1) {
+    const ip = normalizeIp(rawIp);
+    if (!this.allowLoopbackBan && isLoopbackAddr(ip)) return null;
+
     const now = Date.now();
     const cutoff = now - this.failWindowMs;
     const arr = (this._failMap.get(ip) || []).filter((t) => t > cutoff);
-    arr.push(now);
+    const count = Math.max(1, Math.min(10, weight));
+    for (let i = 0; i < count; i++) arr.push(now);
+
+    if (arr.length >= this.maxFailPerWindow) {
+      this._failMap.delete(ip);
+      const prev = this._banMap.get(ip);
+      const offenses = (prev ? prev.offenses : 0) + 1;
+      const durIdx = Math.min(offenses - 1, this.banDurationsSec.length - 1);
+      const durationSec = this.banDurationsSec[durIdx];
+      const untilMs = now + durationSec * 1000;
+
+      this._enforceMapCap(this._banMap);
+      this._banMap.set(ip, { untilMs, offenses, reason });
+
+      const banEvent = { ip, durationSec, offenses, reason };
+      console.warn(
+        `[SECURITY][BAN] ip=${ip} durationSec=${durationSec} offense=${offenses} reason=${reason}`
+      );
+      this.onBan?.(banEvent);
+      return banEvent;
+    }
+
+    this._enforceMapCap(this._failMap);
     this._failMap.set(ip, arr);
+    return null;
   }
 
-  clearFailures(ip) {
-    this._failMap.delete(ip);
+  clearFailures(rawIp) {
+    this._failMap.delete(normalizeIp(rawIp));
   }
 
   verifyPasscode(candidate) {

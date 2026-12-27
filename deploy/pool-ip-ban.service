@@ -1,0 +1,29 @@
+[Unit]
+Description=Billiards Online Kernel IP Auto-Ban Guard (nftables)
+After=network-online.target billiards-web.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/ecs-user/billiards-game
+Environment=NGINX_ACCESS_LOG=/var/log/nginx/access.log
+Environment=BAN_WHITELIST=127.0.0.1,::1,121.41.49.23
+ExecStart=/home/ecs-user/.local/node/bin/node /home/ecs-user/billiards-game/deploy/pool-ip-ban.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+
+# Minimal capabilities: ONLY CAP_NET_ADMIN for nftables sets, read-only filesystem
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+MemoryMax=64M
+CPUQuota=10%
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target
