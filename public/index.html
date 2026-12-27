@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./css/style.css?v=8" />
+  <link rel="stylesheet" href="./css/style.css?v=10" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -59,6 +59,7 @@
 
       <div class="toolbar-actions">
         <button class="icon-btn desktop-tool hidden" id="installAppBtn" title="安装为桌面应用">⬇ 桌面版</button>
+        <button class="icon-btn desktop-tool" id="viewModeBtn" title="切换 2D 俯视 / 3D 真实打球视角">🧊 3D视角</button>
         <button class="icon-btn desktop-tool" id="fullscreenBtn" title="全屏游玩">⛶ 全屏</button>
         <button class="icon-btn desktop-tool" id="themeBtn" title="切换球桌台呢颜色">🎨 台呢</button>
         <button class="icon-btn desktop-tool" id="guideBtn" title="开关瞄准辅助线">🎯 辅助</button>
@@ -73,6 +74,8 @@
       <!-- Mobile Folded Tools Dropdown -->
       <div class="mobile-more-menu hidden" id="mobileMoreMenu">
         <button class="more-item hidden" id="mInstallBtn">⬇ 安装桌面版</button>
+        <button class="more-item" id="mViewModeBtn">🧊 切换为 3D 实景</button>
+        <button class="more-item hidden" id="mOverviewBtn">👁 3D 俯瞰全景</button>
         <button class="more-item" id="mFullscreenBtn">⛶ 全屏游玩</button>
         <button class="more-item" id="mThemeBtn">🎨 切换台呢颜色</button>
         <button class="more-item" id="mGuideBtn">🎯 瞄准辅助线：开</button>
@@ -112,6 +115,11 @@
 
       <div class="canvas-wrapper" id="canvasWrapper">
         <canvas id="tableCanvas"></canvas>
+        <!-- Quick Floating 3D Camera Controls (visible only in 3D mode) -->
+        <div class="view3d-float hidden" id="view3dFloat">
+          <button class="float-pill-btn" id="overview3dBtn" title="在俯瞰全景与低姿击球视角间切换 (快捷键 V)">👁 俯瞰</button>
+          <button class="float-pill-btn" id="quick2dBtn" title="切回 2D 俯视视角">🗺 2D</button>
+        </div>
         <!-- Floating Toast Banner -->
         <div class="toast-banner hidden" id="toastBanner"></div>
         <!-- Waiting Opponent Overlay Card (non-blocking) -->
@@ -229,6 +237,10 @@
           <button type="button" class="seg-btn active" data-mode="8ball">🎱 经典 8 球</button>
           <button type="button" class="seg-btn" data-mode="9ball">🟡 美式 9 球</button>
         </div>
+        <div class="segmented" id="viewSelector">
+          <button type="button" class="seg-btn active" data-view="2d">🗺 2D 俯视</button>
+          <button type="button" class="seg-btn" data-view="3d">🧊 3D 实景</button>
+        </div>
       </div>
 
       <!-- Mode Columns -->
@@ -335,6 +347,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=9"></script>
+  <script type="module" src="./js/main.js?v=10"></script>
 </body>
 </html>

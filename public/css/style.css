@@ -754,6 +754,41 @@ html, body {
   cursor: crosshair;
 }
 
+/* Floating 3D Perspective Quick Pills (shown only in 3D mode) */
+.view3d-float {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 19;
+}
+
+.float-pill-btn {
+  background: rgba(11, 18, 25, 0.8);
+  border: 1px solid rgba(216, 178, 90, 0.42);
+  color: #f8fafc;
+  border-radius: 99px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.float-pill-btn:hover {
+  background: rgba(24, 38, 52, 0.92);
+}
+
+.float-pill-btn.active {
+  background: rgba(14, 165, 233, 0.32);
+  border-color: rgba(56, 189, 248, 0.8);
+  color: #e0f2fe;
+}
+
 /* Floating Toast */
 .toast-banner {
   position: absolute;

@@ -35,11 +35,24 @@ export class InputController {
     this.isTouchPlacing = false;
     this._activePointerId = null;
     this._dragLastAngle = null;
+    this._dragLastClientX = 0;
+    this._dragLastClientY = 0;
+    this._dragMovedPx = 0;
     this._shiftHeld = false;
 
     this.cuePreviewPos = { x: TABLE.HEAD_STRING_X, y: TABLE.CENTER_Y };
 
     this._bindEvents();
+  }
+
+  _getActiveRenderer() {
+    const ctx = this.cb.getContext();
+    return ctx?.activeRenderer || this.renderer;
+  }
+
+  _is3D() {
+    const ctx = this.cb.getContext();
+    return !!ctx?.is3D;
   }
 
   setAngle(angle) {
@@ -120,8 +133,10 @@ export class InputController {
       if (!ctx.canControl || ctx.simulating) return;
 
       const isTouch = e.pointerType === 'touch';
+      const activeRenderer = this._getActiveRenderer();
+      const is3D = this._is3D();
       const touchClientY = isTouch ? e.clientY - 34 : e.clientY;
-      const pt = this.renderer.screenToPlayfield(
+      const pt = activeRenderer.screenToPlayfield(
         e.clientX,
         isTouch && ctx.isPlacingBall ? touchClientY : e.clientY
       );
@@ -167,15 +182,21 @@ export class InputController {
 
       this.isAimDragging = true;
       this._activePointerId = e.pointerId;
-      const dx = pt.x - cue.x;
-      const dy = pt.y - cue.y;
-      if (Math.hypot(dx, dy) > 10) {
-        const pointerAngle = Math.atan2(dy, dx);
-        this._dragLastAngle = pointerAngle;
-        this.angle = pointerAngle;
-        this.cb.onAimChange?.(this.getAimState());
-      } else {
-        this._dragLastAngle = null;
+      this._dragLastClientX = e.clientX;
+      this._dragLastClientY = e.clientY;
+      this._dragMovedPx = 0;
+
+      if (!is3D) {
+        const dx = pt.x - cue.x;
+        const dy = pt.y - cue.y;
+        if (Math.hypot(dx, dy) > 10) {
+          const pointerAngle = Math.atan2(dy, dx);
+          this._dragLastAngle = pointerAngle;
+          this.angle = pointerAngle;
+          this.cb.onAimChange?.(this.getAimState());
+        } else {
+          this._dragLastAngle = null;
+        }
       }
       try { c.setPointerCapture(e.pointerId); } catch {}
     });
@@ -185,14 +206,16 @@ export class InputController {
       if (!ctx.canControl || ctx.simulating) return;
 
       const isTouch = e.pointerType === 'touch';
-      const pt = this.renderer.screenToPlayfield(
-        e.clientX,
-        isTouch && (ctx.isPlacingBall || this.isTouchPlacing) ? e.clientY - 34 : e.clientY
-      );
+      const activeRenderer = this._getActiveRenderer();
+      const is3D = this._is3D();
 
       // Ball-in-Hand live placement preview (desktop hover or touch drag)
       if (ctx.isPlacingBall && ctx.gameState?.ballInHand) {
         if (isTouch && !this.isTouchPlacing) return;
+        const pt = activeRenderer.screenToPlayfield(
+          e.clientX,
+          isTouch ? e.clientY - 34 : e.clientY
+        );
         const clamped = this._clampCuePreview(pt, ctx.gameState.kitchenOnly);
         this.cuePreviewPos = clamped;
         this.cb.onCuePreviewMove?.(clamped.x, clamped.y);
@@ -200,13 +223,36 @@ export class InputController {
       }
 
       // Only rotate aim while actively dragging on the table canvas!
-      // Passive cursor movement across the table NEVER disturbs your aim.
       if (!this.isAimDragging || this.locked) return;
       if (this._activePointerId !== null && e.pointerId !== this._activePointerId) return;
 
       const cue = this._getCueBall();
       if (!cue || cue.pocketed) return;
 
+      const dClientX = e.clientX - this._dragLastClientX;
+      const dClientY = e.clientY - this._dragLastClientY;
+      this._dragLastClientX = e.clientX;
+      this._dragLastClientY = e.clientY;
+      this._dragMovedPx += Math.hypot(dClientX, dClientY);
+
+      if (is3D) {
+        // 3D first-person shooter controls:
+        // Horizontal drag orbits smoothly around the cue ball (drag right -> aim right!)
+        // Vertical drag raises/lowers your head (drag up -> stand taller, drag down -> crouch low over cue!)
+        const fine = (this._shiftHeld || e.shiftKey) ? 0.2 : 1.0;
+        const yawSens = 0.0044 * fine;
+        const pitchSens = 0.0028;
+        if (Math.abs(dClientX) > 0) {
+          this.angle = normalizeAngle(this.angle + dClientX * yawSens);
+          this.cb.onAimChange?.(this.getAimState());
+        }
+        if (Math.abs(dClientY) > 0 && Math.abs(dClientY) > Math.abs(dClientX) * 0.35) {
+          this.cb.on3DPitchDelta?.(-dClientY * pitchSens);
+        }
+        return;
+      }
+
+      const pt = activeRenderer.screenToPlayfield(e.clientX, e.clientY);
       const dx = pt.x - cue.x;
       const dy = pt.y - cue.y;
       if (Math.hypot(dx, dy) > 10) {
@@ -243,10 +289,26 @@ export class InputController {
       }
 
       if (this.isAimDragging) {
+        const wasShortTap = this._dragMovedPx < 7;
         this.isAimDragging = false;
         this._dragLastAngle = null;
         this._activePointerId = null;
         try { if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId); } catch {}
+
+        // In 3D mode, tapping directly on any object ball auto-aims right at it!
+        if (wasShortTap && this._is3D() && !this.locked) {
+          const ctx = this.cb.getContext();
+          const activeRenderer = this._getActiveRenderer();
+          const cue = this._getCueBall();
+          if (cue && !cue.pocketed && activeRenderer?.pickBallAtScreen) {
+            const picked = activeRenderer.pickBallAtScreen(ctx.balls, e.clientX, e.clientY);
+            if (picked) {
+              this.angle = Math.atan2(picked.y - cue.y, picked.x - cue.x);
+              this.cb.onAimChange?.(this.getAimState());
+              return;
+            }
+          }
+        }
         this.cb.onAimChange?.(this.getAimState());
       }
     };
@@ -281,6 +343,9 @@ export class InputController {
       if (e.code === 'Space' && !ctx.isPlacingBall) {
         e.preventDefault();
         this.toggleLock();
+      } else if ((e.key === 'v' || e.key === 'V') && this._is3D()) {
+        e.preventDefault();
+        this.cb.onToggle3DOverview?.();
       } else if (e.key === 'ArrowLeft' && !ctx.isPlacingBall && !this.locked) {
         e.preventDefault();
         this.angle = normalizeAngle(this.angle - (e.shiftKey ? 0.0015 : 0.008));

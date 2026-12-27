@@ -25,6 +25,7 @@ import { chooseAiShot, AI_DIFFICULTIES } from '../shared/ai.js';
 
 import { SoundEngine } from './audio.js';
 import { TableRenderer, FELT_THEMES } from './renderer.js';
+import { TableRenderer3D } from './renderer3d.js';
 import { InputController } from './input.js';
 import { NetworkClient } from './network.js';
 
@@ -117,6 +118,7 @@ const els = {
   turnBanner: $('turnBanner'),
 
   installAppBtn: $('installAppBtn'),
+  viewModeBtn: $('viewModeBtn'),
   fullscreenBtn: $('fullscreenBtn'),
   themeBtn: $('themeBtn'),
   guideBtn: $('guideBtn'),
@@ -127,7 +129,13 @@ const els = {
   mobileMoreBtn: $('mobileMoreBtn'),
   mobileMoreMenu: $('mobileMoreMenu'),
   mInstallBtn: $('mInstallBtn'),
+  mViewModeBtn: $('mViewModeBtn'),
+  mOverviewBtn: $('mOverviewBtn'),
   mFullscreenBtn: $('mFullscreenBtn'),
+  view3dFloat: $('view3dFloat'),
+  overview3dBtn: $('overview3dBtn'),
+  quick2dBtn: $('quick2dBtn'),
+  viewSelector: $('viewSelector'),
   mThemeBtn: $('mThemeBtn'),
   mGuideBtn: $('mGuideBtn'),
   mMuteBtn: $('mMuteBtn'),
@@ -210,6 +218,7 @@ const els = {
 // --- Application State ---
 const audio = new SoundEngine();
 const renderer = new TableRenderer(els.canvas);
+const renderer3d = new TableRenderer3D(els.canvas, renderer);
 
 const POWER_GEARS = [
   { key: 'normal', label: '标准', boost: 1.0, cls: '' },
@@ -221,6 +230,7 @@ const appState = {
   playType: 'demo', // 'demo' | 'online' | 'ai' | 'local' | 'practice'
   selectedRuleMode: GAME_MODES.EIGHT_BALL,
   selectedAiDiff: 'medium',
+  viewMode: localStorage.getItem('billiards_view_mode') === '3d' ? '3d' : '2d',
   showAimGuide: localStorage.getItem('billiards_guide') !== '0',
   powerGearIndex: Math.max(0, POWER_GEARS.findIndex((g) => g.key === localStorage.getItem('billiards_power_gear'))),
 
@@ -351,8 +361,20 @@ const input = new InputController(els.canvas, renderer, {
     canControl: canLocalPlayerControl(),
     simulating: appState.simulating || appState.waitingServerSettle,
     isPlacingBall: appState.isPlacingBall,
+    is3D: appState.viewMode === '3d',
+    activeRenderer: appState.viewMode === '3d' ? renderer3d : renderer,
   }),
   onUserInteract: () => audio.unlock(),
+  on3DPitchDelta: (deltaRad) => {
+    if (renderer3d.overviewMode) {
+      renderer3d.setOverview(false);
+      sync3DOverviewUI();
+    }
+    renderer3d.adjustPitch(deltaRad);
+  },
+  onToggle3DOverview: () => {
+    toggle3DOverview();
+  },
   onAimChange: (aim) => {
     updateSpinUI(aim.spinX, aim.spinY);
     if (appState.playType === 'online' && canLocalPlayerControl()) {
@@ -478,6 +500,9 @@ function startShotAnimation(initialBalls, params, shotId) {
   if (cue && !cue.pocketed) {
     renderer.spawnChalkPuff(cue.x, cue.y, params.angle);
   }
+  renderer3d.notifyStrike(cue, params);
+  renderer3d.setOverview(false);
+  sync3DOverviewUI();
   renderer.triggerStrikeAnim();
   audio.playCueHit(params.power);
 
@@ -1154,6 +1179,57 @@ function appendChatMessage(msg) {
   els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
 }
 
+function sync3DOverviewUI() {
+  const isOv = renderer3d.overviewMode;
+  els.overview3dBtn.classList.toggle('active', isOv);
+  els.overview3dBtn.textContent = isOv ? '👁 瞄准视角' : '👁 俯瞰';
+  els.mOverviewBtn.textContent = isOv ? '👁 切回低姿瞄准' : '👁 3D 俯瞰全景';
+}
+
+function toggle3DOverview() {
+  if (appState.viewMode !== '3d') return;
+  renderer3d.toggleOverview();
+  sync3DOverviewUI();
+}
+
+function setViewMode(mode, silent = false) {
+  const next = mode === '3d' ? '3d' : '2d';
+  appState.viewMode = next;
+  localStorage.setItem('billiards_view_mode', next);
+
+  const is3D = next === '3d';
+  els.viewModeBtn.textContent = is3D ? '🗺 2D俯视' : '🧊 3D视角';
+  els.viewModeBtn.classList.toggle('active', is3D);
+  els.mViewModeBtn.textContent = is3D ? '🗺 切回 2D 俯视' : '🧊 切换为 3D 实景';
+  els.mOverviewBtn.classList.toggle('hidden', !is3D);
+  els.view3dFloat.classList.toggle('hidden', !is3D);
+
+  if (els.viewSelector) {
+    for (const b of els.viewSelector.querySelectorAll('.seg-btn')) {
+      b.classList.toggle('active', b.dataset.view === next);
+    }
+  }
+
+  if (is3D) {
+    renderer3d.setOverview(false);
+    renderer3d._camInitialized = false;
+    renderer3d.resize();
+  } else {
+    renderer.resize();
+  }
+  sync3DOverviewUI();
+
+  if (!silent) {
+    showToast(
+      is3D
+        ? '已切换 3D 真实打球视角：左右滑瞄准、上下滑调高低、点球快速对准'
+        : '已切回 2D 经典俯视视角',
+      'info',
+      2400
+    );
+  }
+}
+
 // --- Bind Interactive Controls ---
 function bindUIEvents() {
   // Restore saved nickname
@@ -1187,7 +1263,8 @@ function bindUIEvents() {
     } else if (els.spinPad.parentElement !== els.spinSection) {
       els.spinSection.prepend(els.spinPad);
     }
-    renderer.resize();
+    if (appState.viewMode === '3d') renderer3d.resize();
+    else renderer.resize();
   };
   syncMobileLandscapeLayout();
   mobileLandscapeMQ.addEventListener?.('change', syncMobileLandscapeLayout);
@@ -1234,6 +1311,23 @@ function bindUIEvents() {
   const closeIosFs = () => els.iosFsModal.classList.add('hidden');
   els.iosFsCloseBtn.addEventListener('click', closeIosFs);
   els.iosFsOkBtn.addEventListener('click', closeIosFs);
+
+  // 2D / 3D Perspective Switcher & 3D Overview Controls
+  setViewMode(appState.viewMode, true);
+  const toggleViewMode = () => {
+    closeMoreMenu();
+    setViewMode(appState.viewMode === '3d' ? '2d' : '3d');
+  };
+  els.viewModeBtn.addEventListener('click', toggleViewMode);
+  els.mViewModeBtn.addEventListener('click', toggleViewMode);
+  els.quick2dBtn.addEventListener('click', () => setViewMode('2d'));
+  els.overview3dBtn.addEventListener('click', toggle3DOverview);
+  els.mOverviewBtn.addEventListener('click', () => { closeMoreMenu(); toggle3DOverview(); });
+  els.viewSelector?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-view]');
+    if (!btn) return;
+    setViewMode(btn.dataset.view, true);
+  });
 
   // Theme button
   const cycleTheme = () => {
@@ -1742,12 +1836,12 @@ function animationLoop(now) {
   // 3. Visual effects (particles, pocket drop animations, cue strike follow-through)
   renderer.updateEffects(frameDt);
 
-  // 4. Render frame
+  // 4. Render frame (2D top-down OR 3D real shooter perspective!)
   const legalTargets = appState.gameState.phase === 'playing'
     ? getLegalTargetIds(appState.gameState, appState.gameState.currentTurn)
     : [];
 
-  renderer.render({
+  const scene = {
     balls: appState.activeBalls,
     gameState: appState.gameState,
     aim: input.getAimState(),
@@ -1758,7 +1852,13 @@ function animationLoop(now) {
     remoteAim: appState.remoteAim,
     showAimGuide: appState.showAimGuide,
     simulating: appState.simulating || appState.waitingServerSettle,
-  });
+  };
+
+  if (appState.viewMode === '3d') {
+    renderer3d.render(scene, frameDt);
+  } else {
+    renderer.render(scene);
+  }
 
   requestAnimationFrame(animationLoop);
 }
